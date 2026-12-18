@@ -4,7 +4,7 @@ A lightweight, client-side **AI Agent Builder** inspired by Microsoft Copilot St
 
 ---
 
-## ✨ Features / Ciri-Ciri Utama
+## ✨ Features
 - **100% Client-Side:** Runs directly in your browser (zero server load, data saved locally in browser storage).
 - **Custom System Instructions:** Define your agent's role, workflow, rules, data sources, and safety guardrails.
 - **Knowledge Base Upload:** Paste notes or upload `.txt`, `.csv`, or `.md` files to ground your agent's answers.
@@ -12,7 +12,7 @@ A lightweight, client-side **AI Agent Builder** inspired by Microsoft Copilot St
 
 ---
 
-## 🚀 How to Use (For Students) / Cara Penggunaan
+## 🚀 How to Use (For Students)
 
 ### Step 1: Get a FREE Google Gemini API Key
 1. Visit **[Google AI Studio](https://aistudio.google.com/)** and sign in with your Google account.
