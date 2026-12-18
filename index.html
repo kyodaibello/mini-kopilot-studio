@@ -66,7 +66,7 @@
       <span id="saveStatus" class="status"></span>
 
       <label>Agent Name</label>
-      <input type="text" id="agentName" placeholder="e.g. Tide Guard AI" />
+      <input type="text" id="agentName" placeholder="e.g. Agent ALI AI" />
 
       <label>Description</label>
       <input type="text" id="agentDesc" placeholder="Short description of what this agent does" />
@@ -232,6 +232,13 @@
       appendMsg('user', text);
       chatHistory.push({ role: 'user', content: text });
 
+      const box = document.getElementById('chatBox');
+      const loadingDiv = document.createElement('div');
+      loadingDiv.className = 'msg assistant';
+      loadingDiv.textContent = 'Thinking...';
+      box.appendChild(loadingDiv);
+      box.scrollTop = box.scrollHeight;
+
       try {
         const contents = chatHistory.map(m => ({
           role: m.role === 'user' ? 'user' : 'model',
@@ -249,10 +256,10 @@
         if (!resp.ok) throw new Error(data.error?.message || 'Gemini API error');
         const reply = data.candidates[0].content.parts[0].text;
 
-        appendMsg('assistant', reply);
+        loadingDiv.textContent = reply;
         chatHistory.push({ role: 'assistant', content: reply });
       } catch (err) {
-        appendMsg('assistant', 'Error: ' + err.message);
+        loadingDiv.textContent = 'Error: ' + err.message;
       }
     }
 
