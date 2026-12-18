@@ -45,7 +45,7 @@
 <body>
   <header>
     <h1>Mini Kopilot Studio</h1>
-    <span>Powered by Google Gemini API (Free Tier) • Runs in your browser</span>
+    <span>Powered by Google Gemini API • Runs in your browser</span>
   </header>
 
   <div class="container">
@@ -80,13 +80,20 @@
 
       <label>Google Gemini Model</label>
       <select id="modelName">
-        <option value="gemini-3.8-flash">gemini-3.8-flash (Recommended • Free Tier)</option>
-        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fast &amp; Light • Free Tier)</option>
-        <option value="gemini-4-hydrogen">gemini-4-hydrogen (Free Tier)</option>
+        <optgroup label="Free Tier (No Credit Card Needed)">
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fast &amp; Light • Free Tier)</option>
+          <option value="gemini-3.8-flash">gemini-3.8-flash (Recommended • Free Tier)</option>
+          <option value="gemini-4-hydrogen">gemini-4-hydrogen (Free Tier)</option>
+        </optgroup>
+        <optgroup label="Paid / Pay-as-you-go Tier (Billing Required)">
+          <option value="gemini-3.8-pro">gemini-3.8-pro (Higher Reasoning • Paid Tier)</option>
+          <option value="gemini-3.5-pro">gemini-3.5-pro (Paid Tier)</option>
+        </optgroup>
       </select>
+      <div class="hint">Auto-fallback is enabled across Free Tier models only: if a free model is busy, the app automatically tries the next free model.</div>
 
-      <label>Your Google Gemini API Key (Free)</label>
-      <input type="password" id="apiKey" placeholder="Paste your free Google Gemini API key here..." />
+      <label>Your Google Gemini API Key</label>
+      <input type="password" id="apiKey" placeholder="Paste your Google Gemini API key here..." />
       <div class="hint">Your API key is kept strictly in your browser and never sent to any third-party server.</div>
 
       <div class="guide-box">
@@ -107,7 +114,7 @@
         <button class="btn btn-secondary" onclick="clearChat()">Clear Chat</button>
       </div>
       <div class="chat-box" id="chatBox">
-        <div class="msg assistant">Configure your agent on the left, paste your free Google Gemini API key, then start testing!</div>
+        <div class="msg assistant">Configure your agent on the left, paste your Google Gemini API key, then start testing!</div>
       </div>
       <div class="chat-input">
         <input type="text" id="userInput" placeholder="Type a message to test your agent..." onkeydown="if(event.key==='Enter') sendMessage()" />
@@ -118,6 +125,7 @@
 
   <script>
     const STORAGE_KEY = 'mini_kopilot_agents_v2';
+    const FREE_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen'];
     let agents = [];
     let chatHistory = [];
     let currentId = null;
@@ -208,6 +216,44 @@
         '<div class="msg assistant">Chat cleared. Start testing your agent!</div>';
     }
 
+    async function callGeminiWithFallback(selectedModel, apiKey, systemPrompt, contents, loadingDiv) {
+      const modelsToTry = [selectedModel, ...FREE_FALLBACK_MODELS.filter(m => m !== selectedModel)];
+      let lastError = 'All free models are currently busy. Please try again in a moment.';
+
+      for (let i = 0; i < modelsToTry.length; i++) {
+        const model = modelsToTry[i];
+        loadingDiv.textContent = i === 0
+          ? 'Thinking...'
+          : `Model busy. Switching to ${model}...`;
+
+        try {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              system_instruction: { parts: [{ text: systemPrompt }] },
+              contents
+            })
+          });
+          const data = await resp.json();
+          if (resp.ok) {
+            return data.candidates[0].content.parts[0].text;
+          }
+          const msg = data.error?.message || 'Gemini API error';
+          lastError = msg;
+          if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
+            throw new Error(msg);
+          }
+        } catch (err) {
+          lastError = err.message;
+          if (err.message.toLowerCase().includes('api key') || err.message.toLowerCase().includes('invalid')) {
+            throw err;
+          }
+        }
+      }
+      throw new Error(lastError);
+    }
+
     async function sendMessage() {
       const input = document.getElementById('userInput');
       const text = input.value.trim();
@@ -215,7 +261,7 @@
 
       const instructions = document.getElementById('agentInstructions').value;
       const knowledge = document.getElementById('agentKnowledge').value;
-      const model = document.getElementById('modelName').value;
+      const selectedModel = document.getElementById('modelName').value;
       const apiKey = document.getElementById('apiKey').value.trim();
 
       if (!apiKey) {
@@ -244,18 +290,7 @@
           role: m.role === 'user' ? 'user' : 'model',
           parts: [{ text: m.content }]
         }));
-        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            system_instruction: { parts: [{ text: systemPrompt }] },
-            contents
-          })
-        });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error?.message || 'Gemini API error');
-        const reply = data.candidates[0].content.parts[0].text;
-
+        const reply = await callGeminiWithFallback(selectedModel, apiKey, systemPrompt, contents, loadingDiv);
         loadingDiv.textContent = reply;
         chatHistory.push({ role: 'assistant', content: reply });
       } catch (err) {
