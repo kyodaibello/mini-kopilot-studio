@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Kopilot Studio (Client-Side)</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: #f3f5f8; color: #1f2937; height: 100vh; display: flex; flex-direction: column; }
+    header { background: #1e293b; color: #fff; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    header span { font-size: 12px; color: #94a3b8; }
+    .container { display: flex; flex: 1; overflow: hidden; }
+    .builder { width: 52%; padding: 18px; overflow-y: auto; border-right: 1px solid #d1d5db; background: #fff; }
+    .tester { width: 48%; display: flex; flex-direction: column; background: #f8fafc; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 4px; color: #334155; }
+    input[type="text"], input[type="password"], textarea, select {
+      width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; background: #fff;
+    }
+    textarea { resize: vertical; line-height: 1.45; }
+    .row { display: flex; gap: 10px; align-items: flex-end; }
+    .row > div { flex: 1; }
+    .btn { padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-secondary { background: #e2e8f0; color: #1e293b; }
+    .chat-header { padding: 12px 16px; border-bottom: 1px solid #d1d5db; background: #fff; display: flex; justify-content: space-between; align-items: center; }
+    .chat-box { flex: 1; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .msg { max-width: 85%; padding: 10px 13px; border-radius: 10px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+    .msg.user { align-self: flex-end; background: #2563eb; color: #fff; }
+    .msg.assistant { align-self: flex-start; background: #fff; border: 1px solid #e2e8f0; color: #1f2937; }
+    .chat-input { padding: 12px 16px; border-top: 1px solid #d1d5db; background: #fff; display: flex; gap: 8px; }
+    .status { font-size: 12px; color: #16a34a; margin-left: 8px; }
+    .hint { font-size: 11px; color: #64748b; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Mini Kopilot Studio</h1>
+    <span>Runs 100% in your browser • No server required</span>
+  </header>
+
+  <div class="container">
+    <!-- PANEL KIRI: BUILDER -->
+    <div class="builder">
+      <div class="row">
+        <div>
+          <label>My Saved Agents (Browser Storage)</label>
+          <select id="agentSelect" onchange="loadSelectedAgent()">
+            <option value="">-- New Agent --</option>
+          </select>
+        </div>
+        <div style="flex: 0 0 auto;">
+          <button class="btn btn-secondary" onclick="newAgent()">+ New</button>
+          <button class="btn btn-primary" onclick="saveAgent()">Save Agent</button>
+        </div>
+      </div>
+      <span id="saveStatus" class="status"></span>
+
+      <label>Agent Name</label>
+      <input type="text" id="agentName" placeholder="e.g. Study Assistant AI" />
+
+      <label>Description</label>
+      <input type="text" id="agentDesc" placeholder="Short description of what this agent does" />
+
+      <label>Instructions (System Prompt)</label>
+      <textarea id="agentInstructions" rows="9" placeholder="Define the role, workflow, rules, data sources/URLs, and safety guardrails here..."></textarea>
+
+      <label>Knowledge (Optional: Paste Notes or Upload .txt / .csv / .md)</label>
+      <input type="file" id="knowledgeFile" accept=".txt,.csv,.md" onchange="readKnowledgeFile(event)" />
+      <textarea id="agentKnowledge" rows="5" style="margin-top:6px;" placeholder="Approved facts, schedules, FAQs, or dataset text..."></textarea>
+
+      <label>AI Engine (Runs on your own device / API key)</label>
+      <div class="row">
+        <div>
+          <select id="provider" onchange="updateModelPlaceholder()">
+            <option value="gemini">Google Gemini API (Free Tier)</option>
+            <option value="groq">Groq API (Free Tier)</option>
+            <option value="ollama">Ollama (Local PC: localhost:11434)</option>
+          </select>
+        </div>
+        <div>
+          <input type="text" id="modelName" value="gemini-2.0-flash" placeholder="Model name" />
+        </div>
+      </div>
+      <div id="apiKeyWrap">
+        <label>Your API Key (Stored only in your browser)</label>
+        <input type="password" id="apiKey" placeholder="Paste your free API key here" />
+      </div>
+      <div class="hint">Data &amp; API calls go directly from each student's browser. Zero load on the host PC.</div>
+    </div>
+
+    <!-- PANEL KANAN: TEST CHAT -->
+    <div class="tester">
+      <div class="chat-header">
+        <strong style="font-size:14px;">Test Your Agent</strong>
+        <button class="btn btn-secondary" onclick="clearChat()">Clear Chat</button>
+      </div>
+      <div class="chat-box" id="chatBox">
+        <div class="msg assistant">Configure your agent on the left, enter your free API key (or select local Ollama), then start testing!</div>
+      </div>
+      <div class="chat-input">
+        <input type="text" id="userInput" placeholder="Type a message to test your agent..." onkeydown="if(event.key==='Enter') sendMessage()" />
+        <button class="btn btn-primary" onclick="sendMessage()">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'mini_kopilot_agents_v1';
+    let agents = [];
+    let chatHistory = [];
+    let currentId = null;
+
+    function loadAgentsFromStorage() {
+      try {
+        agents = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      } catch {
+        agents = [];
+      }
+      const sel = document.getElementById('agentSelect');
+      sel.innerHTML = '<option value="">-- New Agent --</option>';
+      agents.forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a.id;
+        opt.textContent = a.name;
+        sel.appendChild(opt);
+      });
+    }
+
+    function loadSelectedAgent() {
+      const id = document.getElementById('agentSelect').value;
+      if (!id) return newAgent();
+      const a = agents.find(x => x.id === id);
+      if (!a) return;
+      currentId = a.id;
+      document.getElementById('agentName').value = a.name || '';
+      document.getElementById('agentDesc').value = a.description || '';
+      document.getElementById('agentInstructions').value = a.instructions || '';
+      document.getElementById('agentKnowledge').value = a.knowledge || '';
+      clearChat();
+    }
+
+    function newAgent() {
+      currentId = null;
+      document.getElementById('agentSelect').value = '';
+      document.getElementById('agentName').value = '';
+      document.getElementById('agentDesc').value = '';
+      document.getElementById('agentInstructions').value = '';
+      document.getElementById('agentKnowledge').value = '';
+      clearChat();
+    }
+
+    function saveAgent() {
+      const id = currentId || ('agent_' + Date.now());
+      const agentObj = {
+        id,
+        name: document.getElementById('agentName').value.trim() || 'Untitled Agent',
+        description: document.getElementById('agentDesc').value.trim(),
+        instructions: document.getElementById('agentInstructions').value,
+        knowledge: document.getElementById('agentKnowledge').value
+      };
+      const idx = agents.findIndex(x => x.id === id);
+      if (idx >= 0) agents[idx] = agentObj;
+      else agents.unshift(agentObj);
+
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(agents));
+      currentId = id;
+      document.getElementById('saveStatus').textContent = 'Saved in browser!';
+      setTimeout(() => document.getElementById('saveStatus').textContent = '', 2000);
+      loadAgentsFromStorage();
+      document.getElementById('agentSelect').value = id;
+    }
+
+    function readKnowledgeFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const box = document.getElementById('agentKnowledge');
+        box.value = (box.value ? box.value + '\n\n' : '') + ev.target.result;
+      };
+      reader.readAsText(file);
+    }
+
+    function updateModelPlaceholder() {
+      const p = document.getElementById('provider').value;
+      const m = document.getElementById('modelName');
+      const k = document.getElementById('apiKeyWrap');
+      if (p === 'ollama') { m.value = 'llama3.2:3b'; k.style.display = 'none'; }
+      else if (p === 'groq') { m.value = 'llama-3.1-8b-instant'; k.style.display = 'block'; }
+      else { m.value = 'gemini-2.0-flash'; k.style.display = 'block'; }
+    }
+
+    function appendMsg(role, text) {
+      const box = document.getElementById('chatBox');
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function clearChat() {
+      chatHistory = [];
+      document.getElementById('chatBox').innerHTML =
+        '<div class="msg assistant">Chat cleared. Start testing your agent!</div>';
+    }
+
+    async function sendMessage() {
+      const input = document.getElementById('userInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const instructions = document.getElementById('agentInstructions').value;
+      const knowledge = document.getElementById('agentKnowledge').value;
+      const provider = document.getElementById('provider').value;
+      const model = document.getElementById('modelName').value.trim();
+      const apiKey = document.getElementById('apiKey').value.trim();
+
+      let systemPrompt = instructions;
+      if (knowledge.trim()) {
+        systemPrompt += `\n\nApproved Knowledge Base:\n${knowledge}`;
+      }
+
+      input.value = '';
+      appendMsg('user', text);
+      chatHistory.push({ role: 'user', content: text });
+
+      try {
+        let reply = '';
+        if (provider === 'gemini') {
+          if (!apiKey) throw new Error('Sila masukkan Gemini API Key anda terlebih dahulu.');
+          const contents = chatHistory.map(m => ({
+            role: m.role === 'user' ? 'user' : 'model',
+            parts: [{ text: m.content }]
+          }));
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model || 'gemini-2.0-flash'}:generateContent?key=${apiKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              system_instruction: { parts: [{ text: systemPrompt }] },
+              contents
+            })
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error?.message || 'Gemini API error');
+          reply = data.candidates[0].content.parts[0].text;
+
+        } else if (provider === 'groq') {
+          if (!apiKey) throw new Error('Sila masukkan Groq API Key anda terlebih dahulu.');
+          const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: model || 'llama-3.1-8b-instant',
+              messages: [{ role: 'system', content: systemPrompt }, ...chatHistory]
+            })
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error?.message || 'Groq API error');
+          reply = data.choices[0].message.content;
+
+        } else if (provider === 'ollama') {
+          const resp = await fetch('http://localhost:11434/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: model || 'llama3.2:3b',
+              messages: [{ role: 'system', content: systemPrompt }, ...chatHistory],
+              stream: false
+            })
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || 'Pastikan Ollama berjalan di laptop anda.');
+          reply = data.message.content;
+        }
+
+        appendMsg('assistant', reply);
+        chatHistory.push({ role: 'assistant', content: reply });
+      } catch (err) {
+        appendMsg('assistant', 'Error: ' + err.message);
+      }
+    }
+
+    loadAgentsFromStorage();
+  </script>
+</body>
+</html>
