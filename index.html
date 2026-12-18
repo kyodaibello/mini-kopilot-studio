@@ -49,7 +49,7 @@
   </header>
 
   <div class="container">
-    <!-- PANEL KIRI: BUILDER -->
+    <!-- LEFT PANEL: BUILDER -->
     <div class="builder">
       <div class="row">
         <div>
@@ -86,7 +86,7 @@
       </select>
 
       <label>Your Google Gemini API Key (Free)</label>
-      <input type="password" id="apiKey" placeholder="Paste your API key starting with AIza..." />
+      <input type="password" id="apiKey" placeholder="Paste your free Google Gemini API key here..." />
       <div class="hint">Your API key is kept strictly in your browser and never sent to any third-party server.</div>
 
       <div class="guide-box">
@@ -95,12 +95,12 @@
           <li>Open <a href="https://aistudio.google.com/" target="_blank" rel="noopener">Google AI Studio (aistudio.google.com)</a> and sign in with your Google account.</li>
           <li>Click <b>Get API key</b> in the top/side navigation menu.</li>
           <li>Click <b>Create API key</b> (no billing setup is required for the free tier).</li>
-          <li>Copy the generated key (starts with <code>AIza...</code>) and paste it into the <b>Your Google Gemini API Key</b> box above.</li>
+          <li>Copy the generated API key and paste it into the <b>Your Google Gemini API Key</b> box above.</li>
         </ol>
       </div>
     </div>
 
-    <!-- PANEL KANAN: TEST CHAT -->
+    <!-- RIGHT PANEL: TEST CHAT -->
     <div class="tester">
       <div class="chat-header">
         <strong style="font-size:14px;">Test Your Agent</strong>
@@ -219,7 +219,7 @@
       const apiKey = document.getElementById('apiKey').value.trim();
 
       if (!apiKey) {
-        appendMsg('assistant', 'Sila masukkan Google Gemini API Key anda terlebih dahulu (lihat panduan di bawah kotak API Key).');
+        appendMsg('assistant', 'Please enter your Google Gemini API key first (see the guide below the API Key box).');
         return;
       }
 
